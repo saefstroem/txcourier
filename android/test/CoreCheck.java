@@ -211,7 +211,7 @@ public final class CoreCheck {
         ScriptedLink link = new ScriptedLink(Text.bytes("525701810400a1000000"));
         Check.that(new Courier(link).status().equals(List.of(
                 "state   idle",
-                "accepts an EIP-1559 transfer of ETH, BNB, USDT, USDC, EURC, PAXG, VTIon, IEFAon, IEMGon or NVDAon, or a bitcoin payment from one coin",
+                "accepts an EIP-1559 transfer of ETH, BNB, USDT, USDC, EURC, PAXG, VTIon, IEFAon, IEMGon, NVDAon or MUon, or a bitcoin payment from one coin",
                 "signing no failed attempt recorded")), "an idle status reads in words");
         Check.that(Text.hex(link.written.toByteArray()).equals("0x525701010000"), "a status request is one frame");
         List<String> declined = new Courier(new ScriptedLink(Text.bytes("525701810400b20e6985"))).status();
@@ -276,7 +276,7 @@ public final class CoreCheck {
                 app.add(chain.id() + " " + token.symbol() + " " + token.decimals() + " " + token.contract());
             }
         }
-        Check.that(courier.size() == 10 && app.equals(courier), "the app's token contracts and decimals are the courier's: " + app + " " + courier);
+        Check.that(courier.size() == 11 && app.equals(courier), "the app's token contracts and decimals are the courier's: " + app + " " + courier);
     }
 
     private static void bitcoin() throws Exception {
