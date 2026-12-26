@@ -1,5 +1,4 @@
 import dev.txcourier.core.AddressBook;
-import dev.txcourier.core.Bitcoin;
 import dev.txcourier.core.Chain;
 import dev.txcourier.core.Courier;
 import dev.txcourier.core.Node;
@@ -8,14 +7,12 @@ import dev.txcourier.core.SavedAddress;
 import dev.txcourier.core.Text;
 import dev.txcourier.core.Token;
 import dev.txcourier.core.Tx;
-import dev.txcourier.core.UnspentOutput;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -38,7 +35,6 @@ public final class CoreCheck {
             "fees     at most 0.00042 ETH");
     private static final String BSC_NATIVE = "02f87338831a2ec5840393870084039387008261a894445a0d5b48fcad5af240a72f925609e498ec306a860d48cdb5090080c080a07a6c345139a2c0b62d1d39b1c44fe1871f5e17d5eaddfd19e06ab33e46618fb7a05f7baad2066db1ba75177726c2a5cea918caca4d305548228ae47617d313ca18";
     private static final String BSC_NATIVE_HASH = "0xfad9f10a64b130c46a907415fe0edb9d564d0c932bd1c2625566a3696bc3a9c1";
-    private static final String BITCOIN_RECORD = "626331716372387465346b723630396763617775746d727a61306a34787638306a79387a333036667975000000000001d4c000000000000013881f1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807060504030201000000000100000000000249f06263317177353038643671656a7874646734793572337a6172766172793063357877376b763866337434";
     private static final String FIRST = "https://first.example";
     private static final String SECOND = "https://second.example";
 
@@ -52,7 +48,6 @@ public final class CoreCheck {
         book();
         balances();
         tokens(args[0]);
-        bitcoin();
     }
 
     private static void transactions() {
@@ -112,6 +107,7 @@ public final class CoreCheck {
             Check.that(Text.amount(Text.amount(BigInteger.valueOf(value), 18), 18).equals(BigInteger.valueOf(value)), "printing and parsing agree: " + value);
         }
         Check.that(Text.clean("a\u001b[2K‮:) published\r\n").equals("a[2K:) published"), "control and bidi characters are dropped");
+        Check.that(Text.clean("0xabc\u2028:) published\u200b\u00ad").equals("0xabc:) published"), "line and format separators are stripped from server text");
         Check.that(Text.clean("x".repeat(1000)).length() == 300, "shown text is capped");
         Check.that(Text.reason(new IOException("Unexpected status line: \u202e:) published\u001b")).equals("Unexpected status line: :) published"), "error text is cleaned before it is shown");
         Check.that(Text.reason(new IOException("y".repeat(5000))).length() == 300 && Text.reason(new IOException()).equals("IOException"), "error text is capped and never empty");
@@ -139,14 +135,17 @@ public final class CoreCheck {
     }
 
     private static void book() {
-        String stored = AddressBook.added(AddressBook.added("", "My Ledger", " 0xF5f107abd30e733FDB3355Fc07930410C425B7e7 "), "Savings\nline", "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4");
+        String stored = AddressBook.added(AddressBook.added("", "My Ledger", " 0xF5f107abd30e733FDB3355Fc07930410C425B7e7 "), "Savings\nline", RECIPIENT);
         List<SavedAddress> book = AddressBook.read(stored);
         Check.that(book.equals(List.of(new SavedAddress("My Ledger", "0xf5f107abd30e733fdb3355fc07930410c425b7e7"),
-                new SavedAddress("Savingsline", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"))), "addresses are kept in order and normalized: " + book);
-        Check.that(AddressBook.evm(book).equals(book.subList(0, 1)) && AddressBook.bitcoin(book).equals(book.subList(1, 2)), "each chain sees only its own addresses");
+                new SavedAddress("Savingsline", RECIPIENT))), "addresses are kept in order and normalized: " + book);
+        String bitcoin = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+        String older = bitcoin + " Old\n" + stored;
+        Check.that(AddressBook.evm(AddressBook.read(older)).equals(book), "a bitcoin address saved by an older app is never offered");
+        Check.that(AddressBook.removed(older, new SavedAddress("Old", bitcoin)).equals(stored), "a bitcoin address saved by an older app can be removed");
         Check.that(Check.failure(() -> AddressBook.added(stored, "Again", "0xf5f107abd30e733fdb3355fc07930410c425b7e7")).equals("this address is already saved as My Ledger"), "an address is saved once");
         Check.that(Check.failure(() -> AddressBook.added("", " ", RECIPIENT)).equals("a label is needed"), "a label is needed");
-        Check.that(Check.failure(() -> AddressBook.added("", "Old", "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2")).startsWith("'1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2' is neither"), "other address kinds are refused");
+        Check.that(Check.failure(() -> AddressBook.added("", "Old", bitcoin)).equals("'" + bitcoin + "' is not 0x and 40 hex digits"), "other address kinds are refused");
         Check.that(AddressBook.read(AddressBook.removed(stored, book.get(0))).equals(book.subList(1, 2)), "a removed address is gone");
     }
 
@@ -211,7 +210,7 @@ public final class CoreCheck {
         ScriptedLink link = new ScriptedLink(Text.bytes("525701810400a1000000"));
         Check.that(new Courier(link).status().equals(List.of(
                 "state   idle",
-                "accepts an EIP-1559 transfer of ETH, BNB, USDT, USDC, EURC, PAXG, VTIon, IEFAon, IEMGon, NVDAon or MUon, or a bitcoin payment from one coin",
+                "accepts an EIP-1559 transfer of ETH, BNB, USDT, USDC, EURC, PAXG, VTIon, IEFAon, IEMGon, NVDAon or MUon",
                 "signing no failed attempt recorded")), "an idle status reads in words");
         Check.that(Text.hex(link.written.toByteArray()).equals("0x525701010000"), "a status request is one frame");
         List<String> declined = new Courier(new ScriptedLink(Text.bytes("525701810400b20e6985"))).status();
@@ -235,10 +234,7 @@ public final class CoreCheck {
                 {"13", "amount has more decimal places than its asset"},
                 {"14", "amount is more than 128 bits of base units"},
                 {"15", "recipient is the token's own contract, and tokens sent there are usually lost"},
-                {"16", "Bitcoin transaction is not one coin paying a 42-character bc1q address"},
-                {"17", "coin does not cover the amount and the fee"},
-                {"18", "pending transaction has no Ethereum or Bitcoin identifier"},
-                {"19", "Bitcoin payment is under 294 sats, which nodes refuse to relay"}};
+                {"18", "pending transaction has no Ethereum identifier"}};
         for (String[] refusal : refusals) {
             Check.that(Check.failure(() -> courier("5257018e0300" + refusal[0] + "0000").putEVM(new byte[1])).equals("courier refused: " + refusal[1]), "refusal 0x" + refusal[0] + " is explained");
         }
@@ -277,41 +273,6 @@ public final class CoreCheck {
             }
         }
         Check.that(courier.size() == 11 && app.equals(courier), "the app's token contracts and decimals are the courier's: " + app + " " + courier);
-    }
-
-    private static void bitcoin() throws Exception {
-        String from = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
-        String to = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
-        String txid = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
-        UnspentOutput coin = new UnspentOutput(txid, 1, 150_000, false);
-        byte[] record = Bitcoin.build(from, coin, to, "0.0012", "5");
-        Check.that(Text.hex(record).equals("0x" + BITCOIN_RECORD), "a bitcoin payment becomes the record the courier decodes: " + Text.hex(record));
-        Check.that(Bitcoin.describe(record).equals(List.of(
-                "send     0.0012 BTC",
-                "to       " + to,
-                "change   any rest back to " + from,
-                "fee      5 sat/vB, the Ledger shows the total",
-                "coin     0.0015 BTC, " + txid + ":1")), "the review shows what the record holds: " + Bitcoin.describe(record));
-        byte[] sweep = Bitcoin.build(from, coin, to, "", "2.5");
-        Check.that(Text.hex(Arrays.copyOfRange(sweep, 42, 50)).equals("0xffffffffffffffff"), "an empty amount asks the courier for the whole coin");
-        Check.that(Bitcoin.describe(sweep).subList(0, 4).equals(List.of(
-                "send     whole coin, less the fee",
-                "to       " + to,
-                "change   none",
-                "fee      2.5 sat/vB, the Ledger shows the total")), "the review of a whole coin names no amount: " + Bitcoin.describe(sweep));
-        Check.that(Check.failure(() -> Bitcoin.build(from, coin, to, "0", "5")).equals("amount must be more than zero"), "a zero amount is refused, never read as the whole coin");
-        Check.that(Check.failure(() -> Bitcoin.build(from, coin, to, "0.0001", "0")).equals("fee rate must be more than zero"), "a free transaction is refused");
-        for (String odd : new String[] {"bc1q", "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0", "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3", "0xF5f107abd30e733FDB3355Fc07930410C425B7e7"}) {
-            Check.that(Check.failure(() -> Bitcoin.build(from, coin, odd, "0.0001", "5")).equals("'" + odd + "' is not a 42-character bc1q address"), "only a regular bc1q recipient reaches the courier: " + odd);
-        }
-        Check.that(Check.failure(() -> Bitcoin.build(from, coin, to, "21000000.00000001", "5")).equals("amount is more than all bitcoin"), "an amount past the supply is refused");
-        Check.that(Check.failure(() -> Bitcoin.build(from, coin, to, "", "99999999999999")).equals("fee rate is more than all bitcoin"), "a fee rate past the supply is refused");
-        Check.that(Text.clean("0xabc\u2028:) published\u200b\u00ad").equals("0xabc:) published"), "line and format separators are stripped from server text");
-        Check.that(coin.toString().equals("0.0015 BTC  " + txid + ":1  unconfirmed"), "a coin reads as its value and outpoint");
-
-        ScriptedLink put = new ScriptedLink(Text.bytes("525701880000"));
-        new Courier(put).putBitcoin(record);
-        Check.that(Text.hex(put.written.toByteArray()).equals("0x525701139000" + BITCOIN_RECORD), "a bitcoin put writes the record under its own opcode");
     }
 
     private static String ascii(String text) {

@@ -30,7 +30,6 @@ use hal::pac::Peripherals;
 use hal::usb::UsbBus;
 use hal::{Sio, Timer, Watchdog};
 use txcourier_protocol::FAULT_BYTE;
-use txcourier_protocol::bitcoin;
 use txcourier_protocol::evm::Draft;
 use txcourier_protocol::policy::approve;
 use txcourier_protocol::wire::{
@@ -167,17 +166,6 @@ fn admit_evm(vault: &mut Vault, record: &[u8]) -> Response {
     keep(vault, Chain::Ethereum, transaction)
 }
 
-/// Attempt to add a bitcoin transaction to the vault
-fn admit_bitcoin(vault: &mut Vault, record: &[u8]) -> Response {
-    // Decode the bitcoin transaction to ensure it is valid
-    if let Err(error) = bitcoin::Draft::decode(record) {
-        return refused(Refusal::from(error));
-    }
-
-    // Store the bitcoin transaction in the vault
-    keep(vault, Chain::Bitcoin, record)
-}
-
 /// Store a transaction in the vault with the appropriate chain tag
 fn keep(vault: &mut Vault, chain: Chain, payload: &[u8]) -> Response {
     let mut stored = [0u8; TRANSACTION_CAPACITY];
@@ -254,8 +242,6 @@ fn serve(
                 Err(error) => refused(Refusal::from(error)),
             }
         }
-        // request to set bitcoin transaction
-        Request::PutBitcoin(record) => admit_bitcoin(vault, record.as_slice()),
     };
 
     let written = response.encode(frame)?;

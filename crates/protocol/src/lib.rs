@@ -18,7 +18,6 @@ mod lamp;
 
 mod state;
 
-pub mod bitcoin;
 pub mod evm;
 pub mod ledger;
 pub mod policy;

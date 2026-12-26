@@ -18,14 +18,12 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import dev.txcourier.core.AddressBook;
-import dev.txcourier.core.Bitcoin;
 import dev.txcourier.core.Chain;
 import dev.txcourier.core.Courier;
 import dev.txcourier.core.Node;
 import dev.txcourier.core.SavedAddress;
 import dev.txcourier.core.Text;
 import dev.txcourier.core.Tx;
-import dev.txcourier.core.UnspentOutput;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.Arrays;
@@ -86,11 +84,9 @@ public final class MainActivity extends Activity {
         blank(); // clear screen
         say("txcourier " + version()); // display the app version
         button("Show status", this::status); // show the current status
-        button("EVM account", () -> account(Courier.ETHEREUM_IDENTIFIER)); // show the Ethereum account
-        button("Bitcoin account", () -> account(Courier.BITCOIN_IDENTIFIER)); // show the Bitcoin account
+        button("EVM account", this::account); // show the Ethereum account
         button("Configure addresses", this::book);
         button("Send on EVM Network", this::sendEvm);
-        button("Send bitcoin", this::sendBitcoin);
         button("Show the signed transaction", this::signed); // display the signed transaction
         button("Clear the pending transaction", () -> discard(Courier.PENDING, "pending")); // clear the pending transaction
         button("Clear the signed transaction", () -> discard(Courier.SIGNED, "signed")); // clear the signed transaction
@@ -101,32 +97,21 @@ public final class MainActivity extends Activity {
         courier(Courier::status, this::lines); // fetch and display the current status
     }
 
-    // Shows an account based on the users requested account type
-    private void account(byte account) {
+    // Shows the EVM account
+    private void account() {
         open(); // opens main screen
-        boolean evm = account == Courier.ETHEREUM_IDENTIFIER; // detect whihc account user wants to see
-        List<SavedAddress> book = AddressBook.read(stored());
-        List<SavedAddress> saved = evm ? AddressBook.evm(book) : AddressBook.bitcoin(book);
+        List<SavedAddress> saved = AddressBook.evm(AddressBook.read(stored()));
         if (saved.isEmpty()) {
-            say("add a " + (evm ? "0x" : "bc1q") + " address under Configure addresses first");
+            say("add a 0x address under Configure addresses first");
             return;
         }
         Spinner chosen = spinner(saved);
-        if (evm) { // if the account is an EVM account, show balances for each known chain
-            for (Chain chain : Chain.KNOWN) { // for each known EVM chain, provide a button to check balances
-                button(chain.name() + " balances", () -> {
-                    String address = ((SavedAddress) chosen.getSelectedItem()).address();
-                    open();
-                    say(chain + " " + address);
-                    run(networkThread, () -> Node.balances(rpc, chain, address), this::lines); // read the balances then print lines with it
-                });
-            }
-        } else {
-            button("Bitcoin balance", () -> { // read the ledgers bitcoin balance
+        for (Chain chain : Chain.KNOWN) { // for each known EVM chain, provide a button to check balances
+            button(chain.name() + " balances", () -> {
                 String address = ((SavedAddress) chosen.getSelectedItem()).address();
                 open();
-                say("Bitcoin " + address);
-                run(networkThread, () -> BitcoinExplorer.balance(address), this::say); // get the balance and state it
+                say(chain + " " + address);
+                run(networkThread, () -> Node.balances(rpc, chain, address), this::lines); // read the balances then print lines with it
             });
         }
     }
@@ -137,7 +122,7 @@ public final class MainActivity extends Activity {
         button("+", () -> { // add a new address
             open();
             EditText label = field("Label", TEXT);
-            EditText address = field("Address (0x... or bc1q...)", TEXT);
+            EditText address = field("Address (0x...)", TEXT);
             button("Save", () -> {
                 save(AddressBook.added(stored(), text(label), text(address))); // save the new address
                 book(); // refresh the address book view
@@ -164,49 +149,6 @@ public final class MainActivity extends Activity {
     // saves the updated address book string
     private void save(String stored) {
         getSharedPreferences(BOOK, MODE_PRIVATE).edit().putString(BOOK, stored).commit();
-    }
-
-    // initiates the process of sending Bitcoin
-    private void sendBitcoin() {
-        open(); // clear the view for sending Bitcoin
-        // get the list of saved Bitcoin addresses
-        List<SavedAddress> saved = AddressBook.bitcoin(AddressBook.read(stored()));
-        if (saved.isEmpty()) {
-            say("add a bc1q address under Configure addresses first");
-            return;
-        }
-        // display the sender selection UI
-        say("Sender");
-        Spinner from = spinner(saved);
-        // let the user select the sender address from the saved Bitcoin addresses
-        button("Show its coins", () -> sendBitcoin(((SavedAddress) from.getSelectedItem()).address(), saved));
-    }
-
-    // handles the process of sending Bitcoin after the sender is selected
-    private void sendBitcoin(String address, List<SavedAddress> saved) {
-        open();
-        say("coins of " + address); // display the coins available at the address
-        run(networkThread, () -> BitcoinExplorer.coins(address), coins -> { // fetch the UTXOs at the address
-            if (coins.isEmpty()) {
-                say("this address has no coins to spend"); // inform the user that there are no UTXOs
-                return;
-            }
-            Spinner coin = spinner(coins); // let the user select a UTXO to spend
-            say("Recipient");
-            Spinner to = spinner(saved); // let the user select the recipient address from the saved Bitcoin addresses
-            EditText amount = field("Amount in BTC (leave empty to send the whole coin)", DECIMAL); // input for the amount to send
-            EditText rate = field("Fee rate in sat/vB", DECIMAL); // input for the fee rate
-            button("Review", () -> { // button to review the transaction before sending
-                byte[] record = Bitcoin.build(address, (UnspentOutput) coin.getSelectedItem(), ((SavedAddress) to.getSelectedItem()).address(), text(amount), text(rate)); // build the tx
-                open();
-                lines(Bitcoin.describe(record)); // describe the transaction for review
-                confirm("Hand this transaction to the courier?", () -> courier(courier -> { // send the transaction to the courier for signing
-                    courier.putBitcoin(record); // hand the built transaction to the courier for signing
-                    return ":) courier is holding the transaction, plug in the Ledger and open its Bitcoin app to sign it."
-                            + " Compare the recipient address it shows with yours, to the last character"; // inform the user to sign the tx with the Ledger
-                }, this::say));
-            });
-        });
     }
 
     private void sendEvm() {
@@ -291,13 +233,8 @@ public final class MainActivity extends Activity {
             }
             byte[] signed = Arrays.copyOfRange(bytes, 1, bytes.length);
             say(Text.hex(signed));
-            if (bytes[0] == Courier.BITCOIN_IDENTIFIER) { // check if the transaction is signed for Bitcoin
-                confirm("Publish it on Bitcoin? This cannot be undone.",
-                        () -> run(networkThread, () -> BitcoinExplorer.publish(signed), this::say));
-                return;
-            }
             if (bytes[0] != Courier.ETHEREUM_IDENTIFIER) {
-                say("x courier's signed transaction has no Ethereum or Bitcoin identifier");
+                say("x courier's signed transaction has no Ethereum identifier");
                 return;
             }
             Chain chain = handedOver;

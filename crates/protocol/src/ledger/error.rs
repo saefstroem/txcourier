@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::{bitcoin, transaction};
+use crate::transaction;
 
 // ISO 7816-4 Table 6: '6985' is "Conditions of use not satisfied". app-ethereum returns it
 // from io_seproxyhal_touch_tx_cancel(), so here it means the user pressed reject.
@@ -24,16 +24,6 @@ pub enum Error {
     ResponseTooLong(usize),
     #[error("the reply ended before its declared length")]
     ResponseTruncated,
-    #[error("the Ledger's fingerprint or account key is not in the expected form")]
-    MalformedKey,
-    #[error("the Ledger asked for data this wallet does not commit to")]
-    UnknownCommitment,
-    #[error("the Ledger asked for client command {0:#04x}")]
-    UnexpectedClientCommand(u8),
-    #[error("the Ledger did not sign every input")]
-    MissingSignature,
-    #[error(transparent)]
-    Bitcoin(#[from] bitcoin::Error),
     #[error("the Ledger answered {0:#06x}")]
     Status(u16),
     #[error(transparent)]

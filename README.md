@@ -55,10 +55,7 @@ the asset (ETH, BNB, USDT, USDC, or on Ethereum EURC, PAXG and the Ondo tokenize
 IEFAon, IEMGon, NVDAon and MUon) and the chain. The courier looks that pair up in its own built-in list, `crates/protocol/src/token/known.rs`, builds the actual transaction with its own Rust
 code, and the Ledger shows what it signs. Compare the contract addresses in that list with each
 issuer's site or the block explorer: the Ledger rejects a forged descriptor, but a genuine one for
-the wrong contract would pass. A Bitcoin record instead names your address, the one coin to spend,
-the recipient's address, the amount (or the whole coin) and the fee rate. Both addresses must be
-regular 42-character `bc1q` addresses. The courier turns them into scripts, works out the fee and
-any change in `crates/protocol/src/bitcoin/draft.rs`, and pays that change back to your own address.
+the wrong contract would pass.
 
 Then read `android/integrity.sh` and run it. Like `build.sh`, it runs in Termux, so read it first.
 
@@ -67,10 +64,7 @@ sh android/integrity.sh
 ```
 
 It confirms the checkout is clean, and that the app names nothing beyond the USB manager, HTTPS, the
-six nodes and two explorer links in `Chain.java`, mempool.space's API and transaction link in
-`BitcoinExplorer.java`, and Google's download server in `build.sh`. The account screens send your
-address to those nodes, or to mempool.space, when you ask for a balance or send bitcoin, so they
-learn that the address is yours and see your IP address. It
+six nodes and two explorer links in `Chain.java`, and Google's download server in `build.sh`. It
 checks the node requests, the courier writes, the manifest and the courier's USB IDs against values
 written out in the script. Every line must read `ok`, and the last line names the commit, which must
 be the one you reviewed.
@@ -78,6 +72,9 @@ be the one you reviewed.
 Its expected values are spelled out, so any change to what the app can do also changes
 `integrity.sh` and shows up in the diff. It does not replace reading the files above. For example, it can't see that each courier write in
 `MainActivity.java` only runs from a confirmation, which acts on a long press.
+
+The app sends your address to the nodes in `Chain.java` when you ask for a balance or prepare a
+transaction, so they learn that the address is yours and see your IP address.
 
 ### 4. Build and install
 

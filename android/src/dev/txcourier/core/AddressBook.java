@@ -61,20 +61,12 @@ public final class AddressBook {
         return book.stream().filter(saved -> saved.address().startsWith("0x")).toList();
     }
 
-    // Filters the address book to include only Bitcoin addresses
-    public static List<SavedAddress> bitcoin(List<SavedAddress> book) {
-        return book.stream().filter(saved -> saved.address().matches(Bitcoin.ADDRESS)).toList();
-    }
-
-    // Filters the address book to include only addresses that are EVM or Bitcoin
+    // Filters the address book to include only addresses that are EVM
     private static String normalized(String typed) {
         String address = typed.strip().toLowerCase(Locale.ROOT);
-        if (address.matches(Bitcoin.ADDRESS)) {
-            return address;
-        }
         if (address.matches("(0x)?[0-9a-f]{40}")) {
             return Text.hex(Text.address(address));
         }
-        throw new IllegalArgumentException("'" + Text.clean(typed) + "' is neither 0x and 40 hex digits nor a 42-character bc1q address");
+        throw new IllegalArgumentException("'" + Text.clean(typed) + "' is not 0x and 40 hex digits");
     }
 }

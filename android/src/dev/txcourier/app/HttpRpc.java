@@ -77,20 +77,10 @@ public final class HttpRpc implements Rpc {
         return quantity(call(url, "eth_getTransactionCount", new JSONArray().put(Text.hex(Text.address(address))).put("latest")));
     }
 
-    // performs an HTTP GET request to the specified URL and returns the response as an Object
-    static Object get(String url) throws IOException {
-        return fetch(url, null, true);
-    }
-
-    // performs an HTTP POST request to the specified URL with the given text and returns the response as a String
-    static String post(String url, String text) throws IOException {
-        return String.valueOf(fetch(url, text.getBytes(StandardCharsets.US_ASCII), false));
-    }
-
     // Makes a JSON-RPC call to the Ethereum node at the specified URL with the given method and parameters.
     // Throws an IOException if the call fails or the response is invalid.
     private static Object call(String url, String method, JSONArray params) throws IOException {
-        if (!(fetch(url, request(method, params), true) instanceof JSONObject answer)) {
+        if (!(fetch(url, request(method, params)) instanceof JSONObject answer)) {
             throw new IOException("node's answer is not a JSON-RPC object");
         }
         // check for JSON-RPC error and presence of result field
@@ -106,7 +96,7 @@ public final class HttpRpc implements Rpc {
         return answer.opt("result");
     }
 
-    private static Object fetch(String url, byte[] request, boolean json) throws IOException {
+    private static Object fetch(String url, byte[] request) throws IOException {
         if (!url.startsWith("https://")) { // only https allowed
             throw new IOException(url + " is not an https url");
         }
@@ -117,24 +107,17 @@ public final class HttpRpc implements Rpc {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(TIMEOUT_MILLIS);
             connection.setReadTimeout(TIMEOUT_MILLIS);
-            // set up the connection for sending the request if present
-            if (request != null) {
-                connection.setRequestProperty("Content-Type", json ? "application/json" : "text/plain");
-                connection.setDoOutput(true);
-                try (OutputStream out = connection.getOutputStream()) {
-                    out.write(request);
-                }
+            // set up the connection for sending the request
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setDoOutput(true);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(request);
             }
             int status = connection.getResponseCode();
             InputStream body = status < 400 ? connection.getInputStream() : connection.getErrorStream();
             // read the response body as a string
             String text = body == null ? "" : read(body);
-            // if the status indicates an error and the request was not JSON, 
-            // throw an exception with the status and cleaned text
-            if (status >= 400 && (request == null || !json)) {
-                throw new IOException("HTTP " + status + " from " + url + ": " + Text.clean(text));
-            }
-            return json ? answer(text, status) : text;
+            return answer(text, status);
         } finally {
             timeUp.cancel(false);
             connection.disconnect();
