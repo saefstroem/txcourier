@@ -1,10 +1,7 @@
-use crate::bitcoin::RECORD_LEN as BITCOIN_RECORD_LEN;
 use crate::evm::RECORD_LEN;
 use crate::wire::bytes::Bytes;
 
 pub type EVMRecord = Bytes<RECORD_LEN>;
-
-pub type BitcoinRecord = Bytes<BITCOIN_RECORD_LEN>;
 
 #[cfg(test)]
 mod tests {

@@ -8,7 +8,7 @@ use txcourier_protocol::{BUS_SAMPLES, ledger};
 use crate::error::Error;
 use crate::host::Bus;
 use crate::host::Error as HostError;
-use crate::host::{sign_bitcoin, sign_ethereum};
+use crate::host::sign_ethereum;
 use crate::result::Result;
 use crate::storage::Vault;
 
@@ -106,23 +106,18 @@ impl SigningAttempts {
         let unsigned_len = vault.read_pending(&mut unsigned);
         // read the unsigned transaction
         let raw = unsigned.get(..unsigned_len).unwrap_or(&[]);
-        let Some((chain, payload)) = Chain::split(raw) else {
+        let Some((Chain::Ethereum, payload)) = Chain::split(raw) else {
             return Err(Error::UnknownChain);
         };
         let mut stored = [0u8; TRANSACTION_CAPACITY];
         let [identifier, signed @ ..] = &mut stored;
-        *identifier = chain.identifier();
+        *identifier = Chain::Ethereum.identifier();
 
-        let signed_len = match chain {
-            Chain::Bitcoin => sign_bitcoin(bus, payload, signed)?,
-            Chain::Ethereum => {
-                // compute token
-                let token = token_for(payload)?;
+        // compute token
+        let token = token_for(payload)?;
 
-                // attempt to get the signed transaction
-                sign_ethereum(bus, payload, token, signed)?
-            }
-        };
+        // attempt to get the signed transaction
+        let signed_len = sign_ethereum(bus, payload, token, signed)?;
 
         // store the signature: tombstone pending, then append signed
         vault.replace_pending_with_signed(stored.get(..=signed_len).unwrap_or(&[]))?;

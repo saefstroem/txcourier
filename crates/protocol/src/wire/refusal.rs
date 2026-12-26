@@ -1,4 +1,4 @@
-use crate::{bitcoin, evm, policy, slots, store};
+use crate::{evm, policy, slots, store};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -21,10 +21,7 @@ pub enum Refusal {
     TooPrecise = 19,
     AmountTooLarge = 20,
     RecipientIsContract = 21,
-    MalformedBitcoin = 22,
-    CoinShort = 23,
     UnknownChain = 24,
-    DustPayment = 25,
 }
 
 impl Refusal {
@@ -76,21 +73,9 @@ impl From<evm::Error> for Refusal {
     }
 }
 
-impl From<bitcoin::Error> for Refusal {
-    fn from(error: bitcoin::Error) -> Self {
-        match error {
-            bitcoin::Error::Malformed => Self::MalformedBitcoin,
-            bitcoin::Error::Short => Self::CoinShort,
-            bitcoin::Error::Dust => Self::DustPayment,
-            bitcoin::Error::OutputTooSmall(_) => Self::TooLarge,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Refusal;
-    use crate::bitcoin;
     use crate::evm;
     use crate::policy;
     use crate::slots;
@@ -98,7 +83,7 @@ mod tests {
     use crate::transaction;
     use crate::transfer;
 
-    const WIRE_BYTES: [(Refusal, u8); 22] = [
+    const WIRE_BYTES: [(Refusal, u8); 19] = [
         (Refusal::BothSlotsOccupied, 1),
         (Refusal::PendingAlreadyStored, 2),
         (Refusal::SignedNotCollected, 3),
@@ -117,10 +102,7 @@ mod tests {
         (Refusal::TooPrecise, 19),
         (Refusal::AmountTooLarge, 20),
         (Refusal::RecipientIsContract, 21),
-        (Refusal::MalformedBitcoin, 22),
-        (Refusal::CoinShort, 23),
         (Refusal::UnknownChain, 24),
-        (Refusal::DustPayment, 25),
     ];
 
     #[test]
@@ -149,20 +131,6 @@ mod tests {
         for (error, refusal) in pairs {
             assert_eq!(Refusal::from(error), refusal);
         }
-    }
-
-    #[test]
-    fn every_bitcoin_error_maps_to_its_refusal() {
-        assert_eq!(
-            Refusal::from(bitcoin::Error::Malformed),
-            Refusal::MalformedBitcoin
-        );
-        assert_eq!(Refusal::from(bitcoin::Error::Short), Refusal::CoinShort);
-        assert_eq!(Refusal::from(bitcoin::Error::Dust), Refusal::DustPayment);
-        assert_eq!(
-            Refusal::from(bitcoin::Error::OutputTooSmall(0)),
-            Refusal::TooLarge
-        );
     }
 
     #[test]

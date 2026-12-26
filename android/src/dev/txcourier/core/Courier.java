@@ -11,14 +11,12 @@ public final class Courier {
     public static final int PENDING = 0;
     public static final int SIGNED = 1;
     public static final byte ETHEREUM_IDENTIFIER = 0x37;
-    public static final byte BITCOIN_IDENTIFIER = (byte) 0x87;
 
     // Command codes for the courier protocol.
     private static final int STATUS = 0x01;
     private static final int PUT = 0x0E;
     private static final int GET = 0x08;
     private static final int CLEAR = 0x0D;
-    private static final int PUT_BITCOIN = 0x13;
     private static final int STATUS_REPLY = 0x81;
     private static final int SLOT_REPLY = 0x87;
     private static final int DONE = 0x88;
@@ -49,7 +47,7 @@ public final class Courier {
         };
         return List.of(
                 "state   " + state,
-                "accepts an EIP-1559 transfer of ETH, BNB, USDT, USDC, EURC, PAXG, VTIon, IEFAon, IEMGon, NVDAon or MUon, or a bitcoin payment from one coin",
+                "accepts an EIP-1559 transfer of ETH, BNB, USDT, USDC, EURC, PAXG, VTIon, IEFAon, IEMGon, NVDAon or MUon",
                 "signing " + (status[1] == 0 ? "no failed attempt recorded" : refusal(status, 1)));
     }
 
@@ -66,11 +64,6 @@ public final class Courier {
     // Clears the specified slot (PENDING or SIGNED) in the courier's storage.
     public void clear(int slot) throws IOException {
         ask(CLEAR, new byte[] {(byte) slot}, DONE, BRISK_MILLIS);
-    }
-
-    // Stores an unsigned Bitcoin transaction in the courier's pending slot.
-    public void putBitcoin(byte[] record) throws IOException {
-        ask(PUT_BITCOIN, record, DONE, BRISK_MILLIS);
     }
 
     // Sends a request to the courier and waits for the expected reply with a specified timeout.
@@ -125,10 +118,7 @@ public final class Courier {
             case 19 -> "amount has more decimal places than its asset";
             case 20 -> "amount is more than 128 bits of base units";
             case 21 -> "recipient is the token's own contract, and tokens sent there are usually lost";
-            case 22 -> "Bitcoin transaction is not one coin paying a 42-character bc1q address";
-            case 23 -> "coin does not cover the amount and the fee";
-            case 24 -> "pending transaction has no Ethereum or Bitcoin identifier";
-            case 25 -> "Bitcoin payment is under 294 sats, which nodes refuse to relay";
+            case 24 -> "pending transaction has no Ethereum identifier";
             default -> String.format("an unknown refusal 0x%02x", bytes[at] & 0xFF);
         };
         int detail = (bytes[at + 1] & 0xFF) << 8 | bytes[at + 2] & 0xFF;
